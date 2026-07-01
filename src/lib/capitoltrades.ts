@@ -137,6 +137,48 @@ async function fetchLiveTrades(): Promise<Trade[] | null> {
   }
 }
 
+/**
+ * Best-effort fetch of a single politician's full trade history from the live
+ * BFF, paginating until exhausted. Returns null on any failure so callers can
+ * fall back to the offline dataset.
+ */
+async function fetchLivePoliticianTrades(
+  politicianId: string,
+): Promise<Trade[] | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const all: Trade[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const url = `${BFF_BASE}/trades?page=${page}&pageSize=100&politician=${encodeURIComponent(
+        politicianId,
+      )}&sortBy=-txDate`;
+      const res = await fetch(url, {
+        headers: BROWSER_HEADERS,
+        signal: controller.signal,
+        next: { revalidate: 300 },
+      });
+      if (!res.ok) return all.length ? all : null;
+      if (!(res.headers.get("content-type") ?? "").includes("json")) return null;
+      const json = await res.json();
+      const rows = Array.isArray(json?.data) ? json.data : null;
+      if (!rows || rows.length === 0) break;
+      for (let i = 0; i < rows.length; i++) {
+        const t = mapLiveTrade(rows[i], all.length + i);
+        if (t && t.txDate) all.push(t);
+      }
+      const meta = json?.meta?.paging;
+      if (meta && page >= (meta.totalPages ?? page)) break;
+      if (rows.length < 100) break;
+    }
+    return all.length ? all : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function applyFilters(trades: Trade[], q: TradeQuery): Trade[] {
   let out = trades;
   if (q.party) out = out.filter((t) => t.politician.party === q.party);
@@ -263,6 +305,7 @@ export interface PoliticianDetail {
   summary: {
     tradeCount: number;
     issuerCount: number;
+    filings: number;
     totalVolume: number;
     lastTradeDate: string | null;
     buyCount: number;
@@ -305,15 +348,27 @@ function buildDistribution(
 export async function getPoliticianDetail(
   id: string,
 ): Promise<PoliticianDetail | null> {
-  const { trades: all, source } = await loadAllTrades();
-  const mine = all
-    .filter((t) => t.politician.id === id)
-    .sort((a, b) => b.txDate.localeCompare(a.txDate));
+  // Prefer the politician-scoped live endpoint (full history); fall back to
+  // filtering the general dataset (offline demo data).
+  const live = await fetchLivePoliticianTrades(id);
+  let source: "live" | "fallback";
+  let mine: Trade[];
 
+  if (live && live.length) {
+    source = "live";
+    mine = live;
+  } else {
+    const all = await loadAllTrades();
+    source = all.source;
+    mine = all.trades.filter((t) => t.politician.id === id);
+  }
+
+  mine = mine.sort((a, b) => b.txDate.localeCompare(a.txDate));
   if (mine.length === 0) return null;
 
   const politician = mine[0].politician;
   const issuerKeys = new Set(mine.map((t) => t.issuer.ticker ?? t.issuer.name));
+  const filingKeys = new Set(mine.map((t) => t.pubDate).filter(Boolean));
   const totalVolume = mine.reduce((s, t) => s + (t.value ?? 0), 0);
   const buyCount = mine.filter((t) => t.txType === "buy").length;
   const sellCount = mine.filter((t) => t.txType === "sell").length;
@@ -335,6 +390,7 @@ export async function getPoliticianDetail(
     summary: {
       tradeCount: mine.length,
       issuerCount: issuerKeys.size,
+      filings: filingKeys.size,
       totalVolume,
       lastTradeDate: mine[0]?.txDate ?? null,
       buyCount,

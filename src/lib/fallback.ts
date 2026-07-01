@@ -3,49 +3,89 @@ import type { Trade, TxType, Party, Chamber } from "./types";
 /**
  * Offline fallback dataset. Used when the live Capitol Trades source is
  * unavailable (it is an internal endpoint and occasionally returns 5xx).
- * Values are representative and shaped exactly like the normalized `Trade`.
+ *
+ * The data is generated deterministically so every build is stable, while
+ * giving each politician a full multi-trade history across issuers and
+ * sectors — enough to exercise the "all trades + portfolio distribution"
+ * views the way the live data would.
  */
 
-interface Seed {
+interface IssuerSeed {
+  ticker: string;
+  name: string;
+  sector: string;
+}
+
+const ISSUERS: IssuerSeed[] = [
+  { ticker: "NVDA", name: "NVIDIA Corp", sector: "Tecnología" },
+  { ticker: "AAPL", name: "Apple Inc", sector: "Tecnología" },
+  { ticker: "MSFT", name: "Microsoft Corp", sector: "Tecnología" },
+  { ticker: "AMD", name: "Advanced Micro Devices", sector: "Tecnología" },
+  { ticker: "PLTR", name: "Palantir Technologies", sector: "Tecnología" },
+  { ticker: "GOOGL", name: "Alphabet Inc", sector: "Comunicaciones" },
+  { ticker: "META", name: "Meta Platforms Inc", sector: "Comunicaciones" },
+  { ticker: "DIS", name: "Walt Disney Co", sector: "Comunicaciones" },
+  { ticker: "AMZN", name: "Amazon.com Inc", sector: "Consumo discrecional" },
+  { ticker: "TSLA", name: "Tesla Inc", sector: "Consumo discrecional" },
+  { ticker: "COST", name: "Costco Wholesale", sector: "Consumo básico" },
+  { ticker: "JPM", name: "JPMorgan Chase & Co", sector: "Financiero" },
+  { ticker: "BAC", name: "Bank of America", sector: "Financiero" },
+  { ticker: "COIN", name: "Coinbase Global", sector: "Financiero" },
+  { ticker: "XOM", name: "Exxon Mobil Corp", sector: "Energía" },
+  { ticker: "CVX", name: "Chevron Corp", sector: "Energía" },
+  { ticker: "JNJ", name: "Johnson & Johnson", sector: "Salud" },
+  { ticker: "UNH", name: "UnitedHealth Group", sector: "Salud" },
+  { ticker: "PFE", name: "Pfizer Inc", sector: "Salud" },
+  { ticker: "LMT", name: "Lockheed Martin", sector: "Industrial" },
+];
+
+interface PolSeed {
   first: string;
   last: string;
   party: Party;
   chamber: Chamber;
   state: string;
-  ticker: string;
-  issuer: string;
-  sector: string;
-  txType: TxType;
-  sizeMin: number;
-  sizeMax: number;
-  price: number | null;
-  daysAgo: number;
-  gap: number;
-  owner: string;
+  trades: number;
 }
 
-const SEEDS: Seed[] = [
-  { first: "Nancy", last: "Pelosi", party: "democrat", chamber: "house", state: "CA", ticker: "NVDA", issuer: "NVIDIA Corp", sector: "Technology", txType: "buy", sizeMin: 1_000_000, sizeMax: 5_000_000, price: 128.4, daysAgo: 3, gap: 28, owner: "spouse" },
-  { first: "Nancy", last: "Pelosi", party: "democrat", chamber: "house", state: "CA", ticker: "AAPL", issuer: "Apple Inc", sector: "Technology", txType: "sell", sizeMin: 500_001, sizeMax: 1_000_000, price: 224.1, daysAgo: 9, gap: 31, owner: "spouse" },
-  { first: "Marjorie", last: "Taylor Greene", party: "republican", chamber: "house", state: "GA", ticker: "PLTR", issuer: "Palantir Technologies", sector: "Technology", txType: "buy", sizeMin: 15_001, sizeMax: 50_000, price: 41.9, daysAgo: 5, gap: 12, owner: "self" },
-  { first: "Ro", last: "Khanna", party: "democrat", chamber: "house", state: "CA", ticker: "MSFT", issuer: "Microsoft Corp", sector: "Technology", txType: "buy", sizeMin: 1_001, sizeMax: 15_000, price: 419.6, daysAgo: 2, gap: 8, owner: "child" },
-  { first: "Tommy", last: "Tuberville", party: "republican", chamber: "senate", state: "AL", ticker: "XOM", issuer: "Exxon Mobil Corp", sector: "Energy", txType: "buy", sizeMin: 50_001, sizeMax: 100_000, price: 112.3, daysAgo: 6, gap: 40, owner: "self" },
-  { first: "Josh", last: "Gottheimer", party: "democrat", chamber: "house", state: "NJ", ticker: "AMZN", issuer: "Amazon.com Inc", sector: "Consumer Cyclical", txType: "buy", sizeMin: 15_001, sizeMax: 50_000, price: 186.2, daysAgo: 4, gap: 15, owner: "self" },
-  { first: "Michael", last: "McCaul", party: "republican", chamber: "house", state: "TX", ticker: "GOOGL", issuer: "Alphabet Inc", sector: "Communication Services", txType: "sell", sizeMin: 250_001, sizeMax: 500_000, price: 168.9, daysAgo: 11, gap: 33, owner: "spouse" },
-  { first: "Dan", last: "Crenshaw", party: "republican", chamber: "house", state: "TX", ticker: "TSLA", issuer: "Tesla Inc", sector: "Consumer Cyclical", txType: "buy", sizeMin: 1_001, sizeMax: 15_000, price: 248.5, daysAgo: 7, gap: 19, owner: "self" },
-  { first: "Sheldon", last: "Whitehouse", party: "democrat", chamber: "senate", state: "RI", ticker: "JNJ", issuer: "Johnson & Johnson", sector: "Healthcare", txType: "buy", sizeMin: 15_001, sizeMax: 50_000, price: 152.7, daysAgo: 13, gap: 25, owner: "spouse" },
-  { first: "Rick", last: "Scott", party: "republican", chamber: "senate", state: "FL", ticker: "META", issuer: "Meta Platforms Inc", sector: "Communication Services", txType: "buy", sizeMin: 100_001, sizeMax: 250_000, price: 563.1, daysAgo: 1, gap: 5, owner: "self" },
-  { first: "Debbie", last: "Wasserman Schultz", party: "democrat", chamber: "house", state: "FL", ticker: "DIS", issuer: "Walt Disney Co", sector: "Communication Services", txType: "sell", sizeMin: 1_001, sizeMax: 15_000, price: 96.4, daysAgo: 8, gap: 22, owner: "self" },
-  { first: "John", last: "Boozman", party: "republican", chamber: "senate", state: "AR", ticker: "JPM", issuer: "JPMorgan Chase & Co", sector: "Financial Services", txType: "buy", sizeMin: 15_001, sizeMax: 50_000, price: 238.8, daysAgo: 10, gap: 36, owner: "spouse" },
-  { first: "Kathy", last: "Manning", party: "democrat", chamber: "house", state: "NC", ticker: "AMD", issuer: "Advanced Micro Devices", sector: "Technology", txType: "buy", sizeMin: 50_001, sizeMax: 100_000, price: 138.2, daysAgo: 12, gap: 18, owner: "self" },
-  { first: "Markwayne", last: "Mullin", party: "republican", chamber: "senate", state: "OK", ticker: "COIN", issuer: "Coinbase Global Inc", sector: "Financial Services", txType: "buy", sizeMin: 1_001, sizeMax: 15_000, price: 271.5, daysAgo: 14, gap: 41, owner: "self" },
-  { first: "Susie", last: "Lee", party: "democrat", chamber: "house", state: "NV", ticker: "COST", issuer: "Costco Wholesale Corp", sector: "Consumer Defensive", txType: "buy", sizeMin: 15_001, sizeMax: 50_000, price: 902.3, daysAgo: 15, gap: 27, owner: "spouse" },
-  { first: "Katie", last: "Britt", party: "republican", chamber: "senate", state: "AL", ticker: "LMT", issuer: "Lockheed Martin Corp", sector: "Industrials", txType: "buy", sizeMin: 50_001, sizeMax: 100_000, price: 512.7, daysAgo: 16, gap: 30, owner: "self" },
-  { first: "Gilbert", last: "Cisneros", party: "democrat", chamber: "house", state: "CA", ticker: "BAC", issuer: "Bank of America Corp", sector: "Financial Services", txType: "sell", sizeMin: 250_001, sizeMax: 500_000, price: 44.1, daysAgo: 18, gap: 24, owner: "self" },
-  { first: "Bill", last: "Hagerty", party: "republican", chamber: "senate", state: "TN", ticker: "CVX", issuer: "Chevron Corp", sector: "Energy", txType: "buy", sizeMin: 100_001, sizeMax: 250_000, price: 158.9, daysAgo: 19, gap: 38, owner: "spouse" },
-  { first: "Earl", last: "Blumenauer", party: "democrat", chamber: "house", state: "OR", ticker: "PFE", issuer: "Pfizer Inc", sector: "Healthcare", txType: "buy", sizeMin: 1_001, sizeMax: 15_000, price: 25.6, daysAgo: 20, gap: 16, owner: "self" },
-  { first: "Roger", last: "Marshall", party: "republican", chamber: "senate", state: "KS", ticker: "UNH", issuer: "UnitedHealth Group Inc", sector: "Healthcare", txType: "buy", sizeMin: 15_001, sizeMax: 50_000, price: 587.4, daysAgo: 22, gap: 29, owner: "self" },
+const POLITICIANS: PolSeed[] = [
+  { first: "Nancy", last: "Pelosi", party: "democrat", chamber: "house", state: "CA", trades: 43 },
+  { first: "Tommy", last: "Tuberville", party: "republican", chamber: "senate", state: "AL", trades: 31 },
+  { first: "Ro", last: "Khanna", party: "democrat", chamber: "house", state: "CA", trades: 28 },
+  { first: "Josh", last: "Gottheimer", party: "democrat", chamber: "house", state: "NJ", trades: 24 },
+  { first: "Dan", last: "Crenshaw", party: "republican", chamber: "house", state: "TX", trades: 19 },
+  { first: "Marjorie", last: "Taylor Greene", party: "republican", chamber: "house", state: "GA", trades: 17 },
+  { first: "Michael", last: "McCaul", party: "republican", chamber: "house", state: "TX", trades: 22 },
+  { first: "Sheldon", last: "Whitehouse", party: "democrat", chamber: "senate", state: "RI", trades: 14 },
+  { first: "Rick", last: "Scott", party: "republican", chamber: "senate", state: "FL", trades: 12 },
+  { first: "Katie", last: "Britt", party: "republican", chamber: "senate", state: "AL", trades: 10 },
+  { first: "Debbie", last: "Wasserman Schultz", party: "democrat", chamber: "house", state: "FL", trades: 9 },
+  { first: "Markwayne", last: "Mullin", party: "republican", chamber: "senate", state: "OK", trades: 8 },
 ];
+
+const SIZE_BUCKETS: [number, number][] = [
+  [1_001, 15_000],
+  [15_001, 50_000],
+  [50_001, 100_000],
+  [100_001, 250_000],
+  [250_001, 500_000],
+  [500_001, 1_000_000],
+  [1_000_001, 5_000_000],
+  [5_000_001, 25_000_000],
+];
+
+const TX_TYPES: TxType[] = ["buy", "buy", "buy", "sell", "sell", "exchange"];
+
+/** Deterministic PRNG (mulberry32) so the dataset is identical across builds. */
+function mulberry32(seed: number) {
+  return function () {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function isoDaysAgo(days: number): string {
   const d = new Date();
@@ -54,40 +94,64 @@ function isoDaysAgo(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function politicianId(first: string, last: string): string {
+function slug(first: string, last: string): string {
   return `${first}-${last}`.toLowerCase().replace(/[^a-z]+/g, "-");
 }
 
-export const FALLBACK_TRADES: Trade[] = SEEDS.map((s, i) => {
-  const value = Math.round((s.sizeMin + s.sizeMax) / 2);
-  return {
-    id: `fb-${i + 1}`,
-    politician: {
-      id: politicianId(s.first, s.last),
-      name: `${s.first} ${s.last}`,
-      firstName: s.first,
-      lastName: s.last,
-      party: s.party,
-      chamber: s.chamber,
-      state: s.state,
-      imageUrl: null,
-    },
-    issuer: {
-      id: s.ticker,
-      name: s.issuer,
-      ticker: s.ticker,
-      sector: s.sector,
-      country: "US",
-    },
-    assetType: "stock",
-    txType: s.txType,
-    txDate: isoDaysAgo(s.daysAgo),
-    pubDate: isoDaysAgo(Math.max(0, s.daysAgo - s.gap < 0 ? 0 : s.daysAgo - s.gap)),
-    reportingGap: s.gap,
-    sizeMin: s.sizeMin,
-    sizeMax: s.sizeMax,
-    value,
-    price: s.price,
-    owner: s.owner,
-  };
-});
+function generate(): Trade[] {
+  const rng = mulberry32(20260701);
+  const pick = <T>(arr: T[]) => arr[Math.floor(rng() * arr.length)];
+  const out: Trade[] = [];
+  let n = 0;
+
+  for (const p of POLITICIANS) {
+    const id = slug(p.first, p.last);
+    // Give each politician a stable "favourite" issuer they trade often.
+    const favourite = ISSUERS[Math.floor(rng() * ISSUERS.length)];
+
+    for (let i = 0; i < p.trades; i++) {
+      const issuer = rng() < 0.35 ? favourite : pick(ISSUERS);
+      const txType = pick(TX_TYPES);
+      const [sizeMin, sizeMax] = pick(SIZE_BUCKETS);
+      const value = Math.round((sizeMin + sizeMax) / 2);
+      const daysAgo = 2 + Math.floor(rng() * 900);
+      const gap = 3 + Math.floor(rng() * 42);
+      const price = Math.round((10 + rng() * 900) * 100) / 100;
+
+      out.push({
+        id: `fb-${++n}`,
+        politician: {
+          id,
+          name: `${p.first} ${p.last}`,
+          firstName: p.first,
+          lastName: p.last,
+          party: p.party,
+          chamber: p.chamber,
+          state: p.state,
+          imageUrl: null,
+        },
+        issuer: {
+          id: issuer.ticker,
+          name: issuer.name,
+          ticker: issuer.ticker,
+          sector: issuer.sector,
+          country: "US",
+        },
+        assetType: "stock",
+        txType,
+        txDate: isoDaysAgo(daysAgo),
+        pubDate: isoDaysAgo(Math.max(0, daysAgo - gap)),
+        reportingGap: gap,
+        sizeMin,
+        sizeMax,
+        value,
+        price,
+        owner: pick(["self", "spouse", "joint", "child"]),
+      });
+    }
+  }
+
+  return out.sort((a, b) => b.txDate.localeCompare(a.txDate));
+}
+
+export const FALLBACK_TRADES: Trade[] = generate();

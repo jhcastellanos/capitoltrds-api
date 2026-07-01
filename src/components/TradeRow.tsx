@@ -1,5 +1,5 @@
 import type { Trade } from "@/lib/types";
-import { formatRange, relativeDate, txLabel, txStyle } from "@/lib/format";
+import { formatRange, txLabel, txStyle } from "@/lib/format";
 
 /** Compact trade row for a single politician's detail view (no politician info). */
 export default function TradeRow({ trade }: { trade: Trade }) {
@@ -18,7 +18,8 @@ export default function TradeRow({ trade }: { trade: Trade }) {
           </span>
         </div>
         <p className="mt-0.5 text-xs text-slate-500">
-          {relativeDate(t.txDate)} · {t.txDate}
+          Operado {t.txDate}
+          {t.reportingGap != null ? ` · declarado a los ${t.reportingGap}d` : ""}
         </p>
       </div>
       <div className="shrink-0 text-right">
