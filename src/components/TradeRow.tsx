@@ -1,11 +1,13 @@
+import Link from "next/link";
 import type { Trade } from "@/lib/types";
 import { formatRange, txLabel, txStyle } from "@/lib/format";
 
 /** Compact trade row for a single politician's detail view (no politician info). */
 export default function TradeRow({ trade }: { trade: Trade }) {
   const t = trade;
-  return (
-    <div className="flex items-center gap-3 px-4 py-3">
+
+  const content = (
+    <>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {t.issuer.ticker && (
@@ -32,6 +34,19 @@ export default function TradeRow({ trade }: { trade: Trade }) {
           {formatRange(t.sizeMin, t.sizeMax)}
         </p>
       </div>
-    </div>
+    </>
   );
+
+  if (t.issuer.ticker) {
+    return (
+      <Link
+        href={`/issuers/${t.issuer.ticker}`}
+        className="flex items-center gap-3 px-4 py-3 transition-colors active:bg-white/5"
+      >
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className="flex items-center gap-3 px-4 py-3">{content}</div>;
 }

@@ -3,6 +3,7 @@ import type {
   TradeQuery,
   TradesResponse,
   Politician,
+  Issuer,
   Party,
   Chamber,
   TxType,
@@ -405,4 +406,70 @@ export async function getPoliticianDetail(
 export async function getPoliticianIds(): Promise<string[]> {
   const { trades } = await loadAllTrades();
   return [...new Set(trades.map((t) => t.politician.id))];
+}
+
+const PARTY_LABELS: Record<Party, string> = {
+  democrat: "Demócratas",
+  republican: "Republicanos",
+  other: "Independientes",
+};
+
+export interface IssuerDetail {
+  issuer: Issuer;
+  trades: Trade[];
+  summary: {
+    tradeCount: number;
+    politicianCount: number;
+    totalVolume: number;
+    lastTradeDate: string | null;
+    buyCount: number;
+    sellCount: number;
+  };
+  politicians: DistributionSlice[];
+  parties: DistributionSlice[];
+  source: "live" | "fallback";
+}
+
+export async function getIssuerDetail(
+  ticker: string,
+): Promise<IssuerDetail | null> {
+  const tk = ticker.toUpperCase();
+  const { trades: all, source } = await loadAllTrades();
+  const mine = all
+    .filter((t) => (t.issuer.ticker ?? "").toUpperCase() === tk)
+    .sort((a, b) => b.txDate.localeCompare(a.txDate));
+
+  if (mine.length === 0) return null;
+
+  const issuer = mine[0].issuer;
+  const politicianKeys = new Set(mine.map((t) => t.politician.id));
+  const totalVolume = mine.reduce((s, t) => s + (t.value ?? 0), 0);
+  const buyCount = mine.filter((t) => t.txType === "buy").length;
+  const sellCount = mine.filter((t) => t.txType === "sell").length;
+
+  const politicians = buildDistribution(mine, (t) => ({
+    key: t.politician.id,
+    label: t.politician.name,
+  }));
+
+  const parties = buildDistribution(mine, (t) => ({
+    key: t.politician.party,
+    label: PARTY_LABELS[t.politician.party],
+  }));
+
+  return {
+    issuer,
+    trades: mine,
+    summary: {
+      tradeCount: mine.length,
+      politicianCount: politicianKeys.size,
+      totalVolume,
+      lastTradeDate: mine[0]?.txDate ?? null,
+      buyCount,
+      sellCount,
+    },
+    politicians,
+    parties,
+    source,
+  };
 }
