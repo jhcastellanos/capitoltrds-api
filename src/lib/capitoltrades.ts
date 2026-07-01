@@ -2,6 +2,7 @@ import type {
   Trade,
   TradeQuery,
   TradesResponse,
+  Politician,
   Party,
   Chamber,
   TxType,
@@ -161,13 +162,22 @@ function applyFilters(trades: Trade[], q: TradeQuery): Trade[] {
   return out;
 }
 
+export async function loadAllTrades(): Promise<{
+  trades: Trade[];
+  source: "live" | "fallback";
+}> {
+  const live = await fetchLiveTrades();
+  return {
+    trades: live ?? FALLBACK_TRADES,
+    source: live ? "live" : "fallback",
+  };
+}
+
 export async function getTrades(query: TradeQuery = {}): Promise<TradesResponse> {
   const page = Math.max(1, query.page ?? 1);
   const pageSize = Math.min(50, Math.max(1, query.pageSize ?? 20));
 
-  const live = await fetchLiveTrades();
-  const source: "live" | "fallback" = live ? "live" : "fallback";
-  const all = live ?? FALLBACK_TRADES;
+  const { trades: all, source } = await loadAllTrades();
 
   const filtered = applyFilters(all, query).sort((a, b) =>
     b.txDate.localeCompare(a.txDate),
@@ -209,9 +219,9 @@ export async function getPoliticians(): Promise<{
   politicians: PoliticianSummary[];
   source: "live" | "fallback";
 }> {
-  const { trades: page1, source } = await getTrades({ pageSize: 50, page: 1 });
+  const { trades: all, source } = await loadAllTrades();
   const map = new Map<string, PoliticianSummary>();
-  for (const t of page1) {
+  for (const t of all) {
     const key = t.politician.id;
     const existing = map.get(key);
     if (existing) {
@@ -236,4 +246,107 @@ export async function getPoliticians(): Promise<{
     (a, b) => b.totalVolume - a.totalVolume,
   );
   return { politicians, source };
+}
+
+export interface DistributionSlice {
+  key: string;
+  label: string;
+  volume: number;
+  count: number;
+  /** Share of total portfolio volume, 0–100 */
+  pct: number;
+}
+
+export interface PoliticianDetail {
+  politician: Politician;
+  trades: Trade[];
+  summary: {
+    tradeCount: number;
+    issuerCount: number;
+    totalVolume: number;
+    lastTradeDate: string | null;
+    buyCount: number;
+    sellCount: number;
+  };
+  sectors: DistributionSlice[];
+  issuers: DistributionSlice[];
+  source: "live" | "fallback";
+}
+
+function buildDistribution(
+  trades: Trade[],
+  keyOf: (t: Trade) => { key: string; label: string } | null,
+): DistributionSlice[] {
+  const map = new Map<string, DistributionSlice>();
+  let total = 0;
+  for (const t of trades) {
+    const k = keyOf(t);
+    if (!k) continue;
+    const vol = t.value ?? 0;
+    total += vol;
+    const existing = map.get(k.key);
+    if (existing) {
+      existing.volume += vol;
+      existing.count += 1;
+    } else {
+      map.set(k.key, { key: k.key, label: k.label, volume: vol, count: 1, pct: 0 });
+    }
+  }
+  const slices = [...map.values()];
+  // If there is no dollar volume, distribute by trade count instead.
+  const basisTotal = total > 0 ? total : slices.reduce((s, x) => s + x.count, 0);
+  for (const s of slices) {
+    const basis = total > 0 ? s.volume : s.count;
+    s.pct = basisTotal > 0 ? Math.round((basis / basisTotal) * 1000) / 10 : 0;
+  }
+  return slices.sort((a, b) => b.volume - a.volume || b.count - a.count);
+}
+
+export async function getPoliticianDetail(
+  id: string,
+): Promise<PoliticianDetail | null> {
+  const { trades: all, source } = await loadAllTrades();
+  const mine = all
+    .filter((t) => t.politician.id === id)
+    .sort((a, b) => b.txDate.localeCompare(a.txDate));
+
+  if (mine.length === 0) return null;
+
+  const politician = mine[0].politician;
+  const issuerKeys = new Set(mine.map((t) => t.issuer.ticker ?? t.issuer.name));
+  const totalVolume = mine.reduce((s, t) => s + (t.value ?? 0), 0);
+  const buyCount = mine.filter((t) => t.txType === "buy").length;
+  const sellCount = mine.filter((t) => t.txType === "sell").length;
+
+  const sectors = buildDistribution(mine, (t) =>
+    t.issuer.sector
+      ? { key: t.issuer.sector, label: t.issuer.sector }
+      : { key: "other", label: "Otros" },
+  );
+
+  const issuers = buildDistribution(mine, (t) => ({
+    key: t.issuer.ticker ?? t.issuer.name,
+    label: t.issuer.ticker ?? t.issuer.name,
+  }));
+
+  return {
+    politician,
+    trades: mine,
+    summary: {
+      tradeCount: mine.length,
+      issuerCount: issuerKeys.size,
+      totalVolume,
+      lastTradeDate: mine[0]?.txDate ?? null,
+      buyCount,
+      sellCount,
+    },
+    sectors,
+    issuers,
+    source,
+  };
+}
+
+export async function getPoliticianIds(): Promise<string[]> {
+  const { trades } = await loadAllTrades();
+  return [...new Set(trades.map((t) => t.politician.id))];
 }
